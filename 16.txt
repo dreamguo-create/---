@@ -1,0 +1,1242 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aurora OS v7.0 | Harbin Castle Edition</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;500;700;900&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    
+    <style>
+        /* 
+         * =========================================
+         *  CORE VISUAL SYSTEM (FROST UI v3.1)
+         * =========================================
+         */
+        :root {
+            --bg-deep: #010409;
+            --glass-base: rgba(13, 25, 45, 0.85);
+            --glass-border: rgba(100, 220, 255, 0.3);
+            
+            --neon-blue: #00f2fe;
+            --neon-cyan: #0bfdfd; /* 照片中的塔尖色 */
+            --neon-purple: #bd00ff; /* 照片中的底座色 */
+            --neon-pink: #ff0080;
+            --alert-red: #ff3b3b;
+            
+            --font-display: 'Orbitron', sans-serif;
+            --font-body: 'Noto Sans SC', sans-serif;
+            
+            --ease-out-expo: cubic-bezier(0.19, 1, 0.22, 1);
+        }
+
+        * { box-sizing: border-box; user-select: none; -webkit-user-drag: none; outline: none; }
+        body {
+            margin: 0; padding: 0;
+            background-color: var(--bg-deep);
+            color: #e0f0ff;
+            font-family: var(--font-body);
+            height: 100vh; overflow: hidden;
+            display: flex; justify-content: center; align-items: center;
+        }
+
+        /* --- 基础 UI 结构 (保持原高级感) --- */
+        #world-canvas { position: fixed; inset: 0; z-index: 0; }
+        .vignette { position: fixed; inset: 0; pointer-events: none; z-index: 1; background: radial-gradient(circle at center, transparent 40%, #000 100%); }
+        .grid-overlay { position: fixed; inset: 0; pointer-events: none; z-index: 1; opacity: 0.3; background-image: linear-gradient(rgba(0, 242, 254, 0.05) 1px, transparent 1px), linear-gradient(90deg, rgba(0, 242, 254, 0.05) 1px, transparent 1px); background-size: 50px 50px; }
+
+        .os-container {
+            position: relative; z-index: 10;
+            width: 96vw; height: 95vh;
+            display: grid;
+            grid-template-columns: 280px 1fr 320px;
+            grid-template-rows: 60px 1fr 80px;
+            gap: 16px; padding: 20px;
+            background: rgba(5, 12, 25, 0.7);
+            border: 1px solid rgba(0, 242, 254, 0.15);
+            border-radius: 24px;
+            backdrop-filter: blur(15px);
+            box-shadow: 0 0 80px rgba(0,0,0,0.9);
+            transition: all 1s var(--ease-out-expo);
+        }
+
+        .panel {
+            background: var(--glass-base); border: 1px solid var(--glass-border);
+            border-radius: 16px; position: relative; overflow: hidden;
+            display: flex; flex-direction: column;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.4);
+        }
+        .panel-header {
+            padding: 12px 18px; border-bottom: 1px solid rgba(255,255,255,0.08);
+            font-family: var(--font-display); font-size: 0.7rem; letter-spacing: 1.5px;
+            color: var(--neon-cyan); text-transform: uppercase;
+            display: flex; justify-content: space-between; align-items: center;
+            background: linear-gradient(90deg, rgba(0, 242, 254, 0.05), transparent);
+        }
+
+        /* 顶部栏 & 侧边栏 & Dock (保持不变) */
+        .header-bar { grid-column: 1 / -1; display: flex; align-items: center; padding: 0 25px; background: var(--glass-base); border-radius: 16px; border: 1px solid var(--glass-border); }
+        .logo-area { font-family: var(--font-display); font-weight: 800; font-size: 1.5rem; color: #fff; text-shadow: 0 0 15px var(--neon-blue); display: flex; align-items: center; gap: 12px; }
+        .sys-stats { margin-left: auto; display: flex; gap: 30px; font-family: var(--font-display); font-size: 0.85rem; }
+        .stat-val { color: var(--neon-blue); font-weight: 700; }
+        
+        .sidebar { grid-row: 2 / 3; padding: 12px; gap: 10px; }
+        .nav-btn { padding: 16px; border-radius: 12px; color: #8faab9; cursor: pointer; display: flex; align-items: center; gap: 16px; transition: 0.3s; }
+        .nav-btn:hover { background: rgba(255,255,255,0.05); color: #fff; transform: translateX(4px); }
+        .nav-btn.active { background: linear-gradient(90deg, rgba(0, 242, 254, 0.15), transparent); border: 1px solid var(--glass-border); color: var(--neon-blue); }
+        
+        .dock { grid-column: 1 / -1; display: flex; justify-content: center; gap: 30px; background: var(--glass-base); border-radius: 20px; border: 1px solid var(--glass-border); align-items: center; }
+        .dock-btn { width: 50px; height: 50px; border-radius: 14px; background: rgba(255,255,255,0.08); color: #fff; display: flex; justify-content: center; align-items: center; font-size: 1.4rem; cursor: pointer; transition: 0.4s; position: relative; }
+        .dock-btn:hover { transform: translateY(-15px) scale(1.15); background: var(--neon-blue); color: #000; box-shadow: 0 0 30px var(--neon-blue); }
+
+        /* --- 主视口 --- */
+        .viewport { grid-column: 2 / 3; grid-row: 2 / 3; position: relative; background: #000; }
+        .view-layer { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: 0.5s; background: #050b14; display: flex; flex-direction: column; transform: scale(0.95); }
+        .view-layer.active { opacity: 1; pointer-events: auto; transform: scale(1); }
+
+        /* =========================================
+         *  3D SCENE ENGINE (针对冰雪大世界城堡优化)
+         * ========================================= */
+        #scene-3d {
+            width: 100%; height: 100%;
+            perspective: 1200px; overflow: hidden;
+            /* 背景模拟黑夜 */
+            background: radial-gradient(circle at 50% 30%, #152030 0%, #000000 90%);
+            cursor: grab;
+        }
+        #scene-3d:active { cursor: grabbing; }
+
+        .world-3d {
+            width: 0; height: 0; position: absolute; top: 55%; left: 50%;
+            transform-style: preserve-3d;
+            transform: rotateX(70deg) rotateZ(0deg); /* 初始角度优化 */
+        }
+        
+        /* 冰块材质系统 */
+        .ice-block {
+            position: absolute; transform-style: preserve-3d;
+            background: rgba(200, 240, 255, 0.15); /* 基础冰色 */
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            transition: background 0.3s;
+        }
+        .ice-block:hover { background: rgba(255, 255, 255, 0.4); }
+
+        /* 照片还原色系 */
+        .glow-purple {
+            background: rgba(189, 0, 255, 0.15);
+            box-shadow: inset 0 0 30px rgba(189, 0, 255, 0.4), 0 0 10px rgba(189, 0, 255, 0.2);
+            border-color: rgba(189, 0, 255, 0.4);
+        }
+        .glow-cyan {
+            background: rgba(11, 253, 253, 0.15);
+            box-shadow: inset 0 0 30px rgba(11, 253, 253, 0.4), 0 0 15px rgba(11, 253, 253, 0.3);
+            border-color: rgba(11, 253, 253, 0.5);
+        }
+        /* 混合过渡层 */
+        .glow-mix {
+            background: linear-gradient(to top, rgba(189, 0, 255, 0.2), rgba(11, 253, 253, 0.2));
+            box-shadow: inset 0 0 20px rgba(255, 255, 255, 0.2);
+            border-color: rgba(255, 255, 255, 0.3);
+        }
+
+        /* --- 聊天界面 (UI 上移修正) --- */
+        .chat-wrapper { flex: 1; display: flex; flex-direction: column; height: 100%; position: relative; }
+        .chat-log { 
+            flex: 1; overflow-y: auto; padding: 25px; 
+            display: flex; flex-direction: column; gap: 15px;
+            scroll-behavior: smooth;
+        }
+        .chat-bubble {
+            max-width: 85%; padding: 14px 20px; border-radius: 16px; font-size: 0.95rem; line-height: 1.5;
+            position: relative; animation: slideUp 0.3s ease;
+        }
+        .chat-ai { align-self: flex-start; background: rgba(20, 40, 70, 0.8); border: 1px solid var(--neon-blue); color: #fff; border-top-left-radius: 2px; }
+        .chat-user { align-self: flex-end; background: var(--neon-blue); color: #000; font-weight: 600; border-top-right-radius: 2px; }
+        
+        /* 
+         * === 关键修改：搜索框区域上移 === 
+         * 增加了底部 padding，使用了 margin-bottom，并增加了背景渐变的高度
+         */
+        .chat-input-area {
+            flex-shrink: 0; /* 防止被压缩 */
+            padding: 20px 25px 50px 25px; /* Bottom padding increased significantly */
+            margin-top: auto;
+            background: linear-gradient(to top, rgba(0,0,0,0.9) 10%, rgba(0,0,0,0.6) 60%, transparent 100%);
+            display: flex; flex-direction: column; gap: 12px;
+            position: relative;
+            z-index: 5;
+        }
+        
+        .quick-replies { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 5px; }
+        .chip { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); padding: 5px 12px; border-radius: 20px; font-size: 0.75rem; cursor: pointer; white-space: nowrap; transition: 0.2s; }
+        .chip:hover { background: var(--neon-blue); color: #000; }
+        
+        .input-bar-inner { 
+            display: flex; gap: 12px; 
+            background: rgba(13, 25, 45, 0.9); /* 更深的背景确保文字清晰 */
+            padding: 8px; border-radius: 30px; 
+            border: 1px solid var(--neon-blue); /* 增加高亮边框 */
+            box-shadow: 0 5px 20px rgba(0,0,0,0.5);
+            backdrop-filter: blur(10px); 
+        }
+        .os-input { flex: 1; background: transparent; border: none; padding: 10px 15px; color: #fff; font-size: 1rem; }
+        .send-btn { width: 42px; height: 42px; border-radius: 50%; border: none; background: var(--neon-blue); color: #000; font-size: 1.1rem; cursor: pointer; transition: 0.2s; display: flex; align-items: center; justify-content: center; }
+        .send-btn:hover { transform: scale(1.1); box-shadow: 0 0 15px var(--neon-blue); }
+
+        /* 侧边信息 & 图库 */
+        .info-col { grid-column: 3 / 4; grid-row: 2 / 3; display: flex; flex-direction: column; gap: 16px; }
+        .gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; padding: 15px; overflow-y: auto; }
+        .gallery-item { aspect-ratio: 4/3; border-radius: 8px; overflow: hidden; position: relative; border: 1px solid rgba(255,255,255,0.1); cursor: pointer; }
+        .gallery-item img { width: 100%; height: 100%; object-fit: cover; transition: 0.5s; }
+        .gallery-item:hover img { transform: scale(1.1); }
+        .gallery-overlay { position: absolute; bottom: 0; width: 100%; background: rgba(0,0,0,0.7); font-size: 0.7rem; padding: 5px; opacity: 0; transition: 0.3s; }
+        .gallery-item:hover .gallery-overlay { opacity: 1; }
+
+        /* --- 全息地图样式 --- */
+        #hologram-map {
+            width: 100%; height: 100%; position: relative; overflow: hidden;
+            background: radial-gradient(circle at center, #0a1525 0%, #02060c 100%);
+        }
+        
+        .hologram-canvas {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            filter: hue-rotate(180deg) contrast(1.2) brightness(1.1);
+        }
+        
+        .map-controls {
+            position: absolute; bottom: 20px; right: 20px;
+            display: flex; flex-direction: column; gap: 10px;
+        }
+        
+        .map-btn {
+            width: 45px; height: 45px;
+            background: rgba(0,0,0,0.7);
+            border: 1px solid var(--neon-blue);
+            border-radius: 8px;
+            color: var(--neon-blue);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+        
+        .map-btn:hover {
+            background: var(--neon-blue);
+            color: #000;
+            box-shadow: 0 0 15px var(--neon-blue);
+        }
+        
+        .map-legend {
+            position: absolute; top: 20px; left: 20px;
+            background: rgba(0,0,0,0.7);
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid var(--glass-border);
+            font-size: 0.8rem;
+        }
+        
+        .legend-item {
+            display: flex; align-items: center; gap: 8px;
+            margin-bottom: 8px;
+        }
+        
+        .legend-color {
+            width: 12px; height: 12px;
+            border-radius: 2px;
+        }
+
+        /* --- 时光AR样式 --- */
+        #time-ar {
+            width: 100%; height: 100%; position: relative;
+            background: #000;
+            overflow: hidden;
+        }
+        
+        .ar-viewport {
+            width: 100%; height: 100%;
+            position: relative;
+            background-size: cover;
+            background-position: center;
+            transition: filter 0.5s;
+        }
+        
+        .ar-overlay {
+            position: absolute; inset: 0;
+            background: rgba(0,0,0,0.7);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 40px;
+            text-align: center;
+        }
+        
+        .ar-time-controls {
+            position: absolute; bottom: 30px; left: 0; right: 0;
+            padding: 0 40px;
+        }
+        
+        .time-slider {
+            width: 100%;
+            height: 6px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 3px;
+            outline: none;
+            -webkit-appearance: none;
+        }
+        
+        .time-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 20px; height: 20px;
+            border-radius: 50%;
+            background: var(--neon-blue);
+            cursor: pointer;
+            box-shadow: 0 0 10px var(--neon-blue);
+        }
+        
+        .time-labels {
+            display: flex;
+            justify-content: space-between;
+            margin-top: 10px;
+            font-size: 0.8rem;
+            color: #aaa;
+        }
+        
+        .ar-target {
+            position: absolute;
+            top: 45%; left: 50%;
+            transform: translate(-50%, -50%);
+            width: 120px; height: 120px;
+            border: 2px dashed var(--neon-blue);
+            border-radius: 50%;
+            animation: pulse 2s infinite;
+            pointer-events: none;
+        }
+        
+        .ar-info-panel {
+            position: absolute;
+            top: 20px; right: 20px;
+            background: rgba(0,0,0,0.7);
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid var(--glass-border);
+            max-width: 250px;
+            font-size: 0.85rem;
+        }
+
+        /* 冰雪记忆增强样式 */
+        .gallery-controls {
+            display: flex;
+            gap: 10px;
+            padding: 15px;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            background: rgba(0,0,0,0.3);
+        }
+        
+        .gallery-filter {
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.2);
+            color: #fff;
+            padding: 5px 12px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            cursor: pointer;
+            transition: 0.2s;
+        }
+        
+        .gallery-filter.active {
+            background: var(--neon-blue);
+            color: #000;
+        }
+        
+        .gallery-filter:hover {
+            background: var(--neon-blue);
+            color: #000;
+        }
+        
+        /* 全息地图增强样式 */
+        .map-search {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            background: rgba(0,0,0,0.7);
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid var(--glass-border);
+            display: flex;
+            gap: 10px;
+        }
+        
+        .map-search input {
+            background: transparent;
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 4px;
+            padding: 5px 10px;
+            color: #fff;
+            width: 200px;
+        }
+        
+        .map-search button {
+            background: var(--neon-blue);
+            border: none;
+            border-radius: 4px;
+            padding: 5px 10px;
+            color: #000;
+            cursor: pointer;
+        }
+        
+        /* 时光AR增强样式 */
+        .ar-hotspots {
+            position: absolute;
+            inset: 0;
+            pointer-events: none;
+        }
+        
+        .ar-hotspot {
+            position: absolute;
+            width: 30px;
+            height: 30px;
+            background: var(--neon-blue);
+            border-radius: 50%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            cursor: pointer;
+            pointer-events: all;
+            animation: hotspotPulse 2s infinite;
+            box-shadow: 0 0 10px var(--neon-blue);
+        }
+        
+        .ar-hotspot i {
+            color: #000;
+            font-size: 0.8rem;
+        }
+        
+        .ar-hotspot-info {
+            position: absolute;
+            background: rgba(0,0,0,0.8);
+            padding: 10px;
+            border-radius: 8px;
+            border: 1px solid var(--neon-blue);
+            max-width: 200px;
+            font-size: 0.8rem;
+            display: none;
+        }
+
+        @keyframes slideUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        @keyframes pulse {
+            0% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+            50% { transform: translate(-50%, -50%) scale(1.1); opacity: 0.7; }
+            100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+        }
+        @keyframes hotspotPulse {
+            0% { transform: scale(1); box-shadow: 0 0 0 0 rgba(0, 242, 254, 0.7); }
+            70% { transform: scale(1.1); box-shadow: 0 0 0 10px rgba(0, 242, 254, 0); }
+            100% { transform: scale(1); box-shadow: 0 0 0 0 rgba(0, 242, 254, 0); }
+        }
+    </style>
+</head>
+<body>
+
+    <div class="os-container">
+        <!-- Header -->
+        <header class="header-bar">
+            <div class="logo-area"><i class="fas fa-cube" style="color:var(--neon-blue)"></i> AURORA OS</div>
+            <div class="sys-stats">
+                <div><span class="stat-val">-24°C</span> HARBIN</div>
+                <div><span class="stat-val" style="color:var(--neon-cyan)">LIVE</span> VIEW</div>
+                <div><span class="stat-val" id="clock">20:00</span></div>
+            </div>
+        </header>
+
+        <!-- Sidebar -->
+        <nav class="sidebar panel">
+            <div class="panel-header">MENU</div>
+            <div class="nav-btn active" onclick="App.switchView('3d', this)"><i class="fas fa-cubes"></i> 3D 城堡</div>
+            <div class="nav-btn" onclick="App.switchView('map', this)"><i class="fas fa-map-marked-alt"></i> 全息地图</div>
+            <div class="nav-btn" onclick="App.switchView('ar', this)"><i class="fas fa-history"></i> 时光AR</div>
+            <div class="nav-btn" onclick="App.switchView('chat', this)"><i class="fas fa-robot"></i> 灵蝶助手</div>
+            <div class="nav-btn" onclick="App.switchView('gallery', this)"><i class="fas fa-images"></i> 冰雪记忆</div>
+        </nav>
+
+        <!-- Viewport -->
+        <main class="viewport panel">
+            <!-- 3D View (Default) -->
+            <div id="view-3d" class="view-layer active">
+                <div class="panel-header" style="position:absolute; width:100%; z-index:5;">
+                    HARBIN ICE CASTLE RENDER
+                    <span style="font-size:0.6rem; opacity:0.7;">DRAG TO ROTATE • SCROLL TO ZOOM</span>
+                </div>
+                <div id="scene-3d">
+                    <div class="world-3d" id="world-3d">
+                        <!-- Castle generated by JS -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- 全息地图 View -->
+            <div id="view-map" class="view-layer">
+                <div class="panel-header" style="position:absolute; width:100%; z-index:5;">
+                    HOLOGRAPHIC MAP
+                    <span style="font-size:0.6rem; opacity:0.7;">REAL-TIME NAVIGATION</span>
+                </div>
+                <div id="hologram-map">
+                    <canvas class="hologram-canvas" id="map-canvas"></canvas>
+                    <div class="map-legend">
+                        <div class="legend-item">
+                            <div class="legend-color" style="background:var(--neon-blue)"></div>
+                            <span>主要景点</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-color" style="background:var(--neon-cyan)"></div>
+                            <span>娱乐设施</span>
+                        </div>
+                        <div class="legend-item">
+                            <div class="legend-color" style="background:var(--neon-purple)"></div>
+                            <span>服务设施</span>
+                        </div>
+                    </div>
+                    <div class="map-search">
+                        <input type="text" id="map-search-input" placeholder="搜索地点...">
+                        <button onclick="HologramMap.search()"><i class="fas fa-search"></i></button>
+                    </div>
+                    <div class="map-controls">
+                        <div class="map-btn" onclick="HologramMap.resetView()" title="重置视图"><i class="fas fa-crosshairs"></i></div>
+                        <div class="map-btn" onclick="HologramMap.toggleHeatmap()" title="热力图"><i class="fas fa-fire"></i></div>
+                        <div class="map-btn" onclick="HologramMap.zoomIn()" title="放大"><i class="fas fa-search-plus"></i></div>
+                        <div class="map-btn" onclick="HologramMap.zoomOut()" title="缩小"><i class="fas fa-search-minus"></i></div>
+                        <div class="map-btn" onclick="HologramMap.togglePOI()" title="显示/隐藏地标"><i class="fas fa-map-marker-alt"></i></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 时光AR View -->
+            <div id="view-ar" class="view-layer">
+                <div class="panel-header" style="position:absolute; width:100%; z-index:5;">
+                    TIME TRAVEL AR
+                    <span style="font-size:0.6rem; opacity:0.7;">EXPLORE HARBIN ICE HISTORY</span>
+                </div>
+                <div id="time-ar">
+                    <div class="ar-viewport" id="ar-viewport">
+                        <div class="ar-overlay" id="ar-overlay">
+                            <h2 style="font-family:var(--font-display); color:var(--neon-blue); margin-bottom:20px;">哈尔滨冰雪大世界时光之旅</h2>
+                            <p style="max-width:600px; line-height:1.6; margin-bottom:30px;">通过AR技术，您可以穿越时空，体验哈尔滨冰雪大世界从1999年第一届到现在的演变历程。拖动下方时间轴，探索不同年份的冰雪奇迹。</p>
+                            <div style="display:flex; gap:15px;">
+                                <div class="chip" onclick="TimeAR.startExperience()">开始体验</div>
+                                <div class="chip" onclick="TimeAR.showInstructions()">使用说明</div>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="ar-target"></div>
+                    <div class="ar-hotspots" id="ar-hotspots"></div>
+                    <div class="ar-info-panel" id="ar-info" style="display:none;">
+                        <h4 style="color:var(--neon-blue); margin-bottom:10px;" id="ar-title">冰雪之冠</h4>
+                        <p id="ar-description">园区最高建筑，高43米，象征哈尔滨的冰雪荣耀。</p>
+                    </div>
+                    <div class="ar-time-controls">
+                        <input type="range" min="1999" max="2025" value="2025" class="time-slider" id="time-slider">
+                        <div class="time-labels">
+                            <span>1999</span>
+                            <span>2005</span>
+                            <span>2010</span>
+                            <span>2015</span>
+                            <span>2020</span>
+                            <span>2025</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Chat View -->
+            <div id="view-chat" class="view-layer">
+                <div class="panel-header">AI SPIRIT GUIDE</div>
+                <div class="chat-wrapper">
+                    <div class="chat-log" id="chat-box">
+                        <div class="chat-bubble chat-ai">
+                            ❄️ 您好！我是灵蝶。<br>
+                            您现在看到的是依据哈尔滨冰雪大世界真实场景复刻的 <b>"冰雪之冠" 城堡模型</b>。<br>
+                            它的特点是<b>基座呈梦幻紫色，塔尖呈冰晶青色</b>。<br>
+                            您可以拖动鼠标360度欣赏它的细节！
+                        </div>
+                    </div>
+                    <!-- 搜索框区域 -->
+                    <div class="chat-input-area">
+                        <div class="quick-replies">
+                            <div class="chip" onclick="Chat.sendText('城堡多少米高？')">🏰 城堡高度</div>
+                            <div class="chip" onclick="Chat.sendText('怎么去大滑梯？')">📍 导航大滑梯</div>
+                            <div class="chip" onclick="Chat.sendText('哪里有热饮？')">☕ 寻找热饮</div>
+                        </div>
+                        <div class="input-bar-inner">
+                            <input type="text" class="os-input" id="chat-input" placeholder="输入问题..." onkeypress="if(event.key==='Enter') Chat.send()">
+                            <button class="send-btn" onclick="Chat.send()"><i class="fas fa-paper-plane"></i></button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Gallery View -->
+            <div id="view-gallery" class="view-layer">
+                <div class="panel-header">冰雪记忆</div>
+                <div class="gallery-controls">
+                    <div class="gallery-filter active" onclick="Gallery.filter('all')">全部</div>
+                    <div class="gallery-filter" onclick="Gallery.filter('architecture')">建筑</div>
+                    <div class="gallery-filter" onclick="Gallery.filter('sculpture')">冰雕</div>
+                    <div class="gallery-filter" onclick="Gallery.filter('night')">夜景</div>
+                    <div class="gallery-filter" onclick="Gallery.filter('activity')">活动</div>
+                    <div style="margin-left:auto; display:flex; gap:10px;">
+                        <div class="gallery-filter" onclick="Gallery.slideshow()"><i class="fas fa-play"></i> 幻灯片</div>
+                        <div class="gallery-filter" onclick="Gallery.downloadAll()"><i class="fas fa-download"></i> 下载全部</div>
+                    </div>
+                </div>
+                <div class="gallery-grid" id="gallery-container"></div>
+            </div>
+        </main>
+
+        <!-- Info -->
+        <aside class="info-col">
+            <div class="panel" style="flex:1">
+                <div class="panel-header">STATUS</div>
+                <div style="padding:20px; color:#ccc; font-size:0.9rem; line-height:1.8;">
+                    <p><i class="fas fa-circle" style="color:var(--neon-purple)"></i> <b>主堡灯光:</b> 紫色梦幻系</p>
+                    <p><i class="fas fa-circle" style="color:var(--neon-cyan)"></i> <b>塔尖状态:</b> 冰蓝全亮</p>
+                    <p><i class="fas fa-users" style="color:var(--alert-red)"></i> <b>当前热度:</b> 极高</p>
+                </div>
+            </div>
+            <div class="panel" style="height:200px">
+                <div class="panel-header">QUEUE</div>
+                <div style="padding:15px">
+                    <div style="display:flex; justify-content:space-between; margin-bottom:10px;">
+                        <span>大滑梯</span> <span style="color:var(--alert-red)">120min</span>
+                    </div>
+                    <div style="height:6px; background:#333; border-radius:3px;"><div style="width:90%; height:100%; background:var(--alert-red);"></div></div>
+                </div>
+            </div>
+        </aside>
+
+        <!-- Dock -->
+        <footer class="dock">
+            <div class="dock-btn" onclick="App.switchView('3d')"><i class="fas fa-cube"></i></div>
+            <div class="dock-btn" onclick="App.switchView('chat')"><i class="fas fa-comment"></i></div>
+            <div class="dock-btn" onclick="App.switchView('gallery')"><i class="fas fa-camera"></i></div>
+            <div class="dock-btn" style="color:var(--alert-red); border-color:var(--alert-red)"><i class="fas fa-bell"></i></div>
+        </footer>
+    </div>
+
+    <script>
+        // --- 1. App Controller ---
+        const App = {
+            init() {
+                Scene3D.init();
+                HologramMap.init();
+                TimeAR.init();
+                Gallery.init();
+                this.startClock();
+            },
+            switchView(id, btn) {
+                document.querySelectorAll('.view-layer').forEach(v => v.classList.remove('active'));
+                document.getElementById('view-' + id).classList.add('active');
+                if(btn) {
+                    document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                }
+                
+                // 特殊视图初始化
+                if(id === 'map') HologramMap.resize();
+                if(id === 'ar') TimeAR.resize();
+            },
+            startClock() {
+                setInterval(() => document.getElementById('clock').innerText = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}), 1000);
+            }
+        };
+
+        // --- 2. Chat Logic ---
+        const Chat = {
+            sendText(txt) {
+                const box = document.getElementById('chat-box');
+                box.innerHTML += `<div class="chat-bubble chat-user">${txt}</div>`;
+                box.scrollTop = box.scrollHeight;
+                setTimeout(() => {
+                    let reply = "我在查询相关信息...";
+                    if(txt.includes("高")) reply = "这座复刻的<b>冰雪之冠</b>主塔原型高约43米，相当于15层楼高，用冰量达2万立方米。";
+                    else if(txt.includes("滑梯")) reply = "大滑梯位于城堡左侧后方，全长521米，目前排队需 <b>120分钟</b>。";
+                    else if(txt.includes("热饮")) reply = "城堡一楼内部设有暖屋，提供热咖啡和姜茶。";
+                    box.innerHTML += `<div class="chat-bubble chat-ai">${reply}</div>`;
+                    box.scrollTop = box.scrollHeight;
+                }, 600);
+            },
+            send() {
+                const ipt = document.getElementById('chat-input');
+                if(ipt.value.trim()) { this.sendText(ipt.value); ipt.value = ''; }
+            }
+        };
+
+        // --- 3. 3D Engine (The Harbin Castle Builder) ---
+        const Scene3D = {
+            world: document.getElementById('world-3d'),
+            container: document.getElementById('scene-3d'),
+            rotX: 75, rotZ: 0, scale: 0.8, isDrag: false, lx: 0, ly: 0,
+
+            init() {
+                this.buildPhotoCastle();
+                this.events();
+                this.animate();
+            },
+
+            createBlock(w, h, d, x, y, z, className) {
+                const el = document.createElement('div');
+                el.style.cssText = `width:${w}px;height:${d}px;position:absolute;transform-style:preserve-3d;transform:translate3d(${x}px,${y}px,${z}px)`;
+                
+                // Top
+                const top = document.createElement('div');
+                top.className = `ice-block ${className}`;
+                top.style.cssText = `width:${w}px;height:${d}px;transform:translateZ(${h}px)`;
+                
+                // Front
+                const front = document.createElement('div');
+                front.className = `ice-block ${className}`;
+                front.style.cssText = `width:${w}px;height:${h}px;transform:rotateX(-90deg) translateZ(${d}px);transform-origin:bottom`;
+                
+                // Side
+                const side = document.createElement('div');
+                side.className = `ice-block ${className}`;
+                side.style.cssText = `width:${d}px;height:${h}px;transform:rotateX(-90deg) rotateY(90deg) translateZ(${w}px);transform-origin:bottom right`;
+
+                el.appendChild(top); el.appendChild(front); el.appendChild(side);
+                return el;
+            },
+
+            // --- 核心建模逻辑：还原照片 ---
+            buildPhotoCastle() {
+                const g = this.world;
+
+                // 1. 地面网格
+                const grid = document.createElement('div');
+                grid.style.cssText = 'position:absolute;width:2000px;height:2000px;background:linear-gradient(rgba(189,0,255,0.1) 1px,transparent 1px),linear-gradient(90deg,rgba(189,0,255,0.1) 1px,transparent 1px);background-size:60px 60px;transform:translate(-50%,-50%)';
+                g.appendChild(grid);
+
+                // 2. 城堡基座 (紫色宽大底座)
+                // 宽240, 深200, 高40
+                g.appendChild(this.createBlock(240, 40, 200, -120, -100, 0, 'glow-purple'));
+                
+                // 3. 围墙/侧翼 (紫色)
+                // 左翼
+                g.appendChild(this.createBlock(60, 60, 100, -180, -50, 0, 'glow-purple'));
+                // 右翼
+                g.appendChild(this.createBlock(60, 60, 100, 120, -50, 0, 'glow-purple'));
+
+                // 4. 四个角的小塔 (照片中的细长塔，青色顶，紫色身)
+                const towers = [
+                    {x: -120, y: 80}, {x: 120, y: 80},  // 前排
+                    {x: -120, y: -80}, {x: 120, y: -80} // 后排
+                ];
+                towers.forEach(t => {
+                    // 塔身 (紫)
+                    g.appendChild(this.createBlock(30, 120, 30, t.x-15, t.y-15, 40, 'glow-purple'));
+                    // 塔尖过渡 (混色)
+                    g.appendChild(this.createBlock(24, 40, 24, t.x-12, t.y-12, 160, 'glow-mix'));
+                    // 塔尖 (青) - 用阶梯模拟锥体
+                    g.appendChild(this.createBlock(16, 40, 16, t.x-8, t.y-8, 200, 'glow-cyan'));
+                    g.appendChild(this.createBlock(8, 20, 8, t.x-4, t.y-4, 240, 'glow-cyan'));
+                });
+
+                // 5. 中央主堡 (层叠结构)
+                // 第一层 (紫)
+                g.appendChild(this.createBlock(140, 80, 140, -70, -70, 40, 'glow-purple'));
+                // 第二层 (混色/青底)
+                g.appendChild(this.createBlock(100, 80, 100, -50, -50, 120, 'glow-mix'));
+                // 第三层 (青)
+                g.appendChild(this.createBlock(70, 100, 70, -35, -35, 200, 'glow-cyan'));
+                
+                // 6. 中央主塔尖 (最高的青色尖顶)
+                g.appendChild(this.createBlock(40, 60, 40, -20, -20, 300, 'glow-cyan'));
+                g.appendChild(this.createBlock(20, 40, 20, -10, -10, 360, 'glow-cyan'));
+                
+                // 7. 入口台阶 (模拟)
+                g.appendChild(this.createBlock(80, 20, 40, -40, 100, 0, 'glow-purple'));
+
+                // 8. 红色装饰 (照片后方隐约可见的红色部分)
+                g.appendChild(this.createBlock(40, 60, 40, -20, -80, 280, 'glow-purple')); // 内部红光用紫色模拟偏红
+            },
+
+            events() {
+                this.container.addEventListener('mousedown', e => { this.isDrag = true; this.lx = e.clientX; this.ly = e.clientY; });
+                window.addEventListener('mouseup', () => this.isDrag = false);
+                this.container.addEventListener('mousemove', e => {
+                    if(!this.isDrag) return;
+                    this.rotZ += (e.clientX - this.lx) * 0.5;
+                    this.rotX -= (e.clientY - this.ly) * 0.5;
+                    this.lx = e.clientX; this.ly = e.clientY;
+                    this.update();
+                });
+                this.container.addEventListener('wheel', e => {
+                    e.preventDefault();
+                    this.scale += e.deltaY * -0.001;
+                    this.scale = Math.max(0.2, Math.min(2.5, this.scale));
+                    this.update();
+                });
+            },
+            update() { this.world.style.transform = `scale(${this.scale}) rotateX(${this.rotX}deg) rotateZ(${this.rotZ}deg)`; },
+            animate() {
+                if(!this.isDrag) {
+                   // this.rotZ += 0.1; // 自动缓慢旋转展示
+                   // this.update();
+                }
+                requestAnimationFrame(() => this.animate());
+            }
+        };
+
+        // --- 4. 全息地图引擎 ---
+        const HologramMap = {
+            canvas: document.getElementById('map-canvas'),
+            ctx: null,
+            landmarks: [
+                {x: 400, y: 300, name: "冰雪之冠", type: "tower", desc: "园区最高建筑，高43米，象征哈尔滨的冰雪荣耀。"},
+                {x: 200, y: 200, name: "超级大滑梯", type: "fun", desc: "500米超长冰滑梯，体验速度与激情。"},
+                {x: 600, y: 150, name: "雪花摩天轮", type: "fun", desc: "120米高空俯瞰冰雪世界全景。"},
+                {x: 300, y: 500, name: "暖屋 No.3", type: "service", desc: "提供热姜茶、暖宝宝和充电服务。"},
+                {x: 500, y: 400, name: "冰雪演艺馆", type: "show", desc: "每日多场冰雪主题表演。"},
+                {x: 150, y: 350, name: "冰迷宫", type: "fun", desc: "挑战冰雪迷宫，体验探险乐趣。"}
+            ],
+            scale: 1,
+            offsetX: 0,
+            offsetY: 0,
+            isDragging: false,
+            lastX: 0,
+            lastY: 0,
+            showPOI: true,
+            
+            init() {
+                this.ctx = this.canvas.getContext('2d');
+                this.resize();
+                window.addEventListener('resize', () => this.resize());
+                
+                // 交互事件
+                this.canvas.addEventListener('mousedown', (e) => {
+                    this.isDragging = true;
+                    this.lastX = e.clientX;
+                    this.lastY = e.clientY;
+                });
+                
+                window.addEventListener('mouseup', () => {
+                    this.isDragging = false;
+                });
+                
+                this.canvas.addEventListener('mousemove', (e) => {
+                    if (!this.isDragging) return;
+                    
+                    this.offsetX += (e.clientX - this.lastX);
+                    this.offsetY += (e.clientY - this.lastY);
+                    this.lastX = e.clientX;
+                    this.lastY = e.clientY;
+                    
+                    this.draw();
+                });
+                
+                this.canvas.addEventListener('wheel', (e) => {
+                    e.preventDefault();
+                    const zoomIntensity = 0.1;
+                    const wheel = e.deltaY < 0 ? 1 : -1;
+                    
+                    this.scale += wheel * zoomIntensity * this.scale;
+                    this.scale = Math.max(0.5, Math.min(3, this.scale));
+                    
+                    this.draw();
+                });
+                
+                // 点击事件
+                this.canvas.addEventListener('click', (e) => {
+                    if (this.isDragging) return;
+                    
+                    const rect = this.canvas.getBoundingClientRect();
+                    const x = e.clientX - rect.left;
+                    const y = e.clientY - rect.top;
+                    
+                    // 转换坐标
+                    const worldX = (x - this.offsetX - this.canvas.width/2) / this.scale + this.canvas.width/2;
+                    const worldY = (y - this.offsetY - this.canvas.height/2) / this.scale + this.canvas.height/2;
+                    
+                    // 检查是否点击了地标
+                    this.landmarks.forEach(landmark => {
+                        const dx = worldX - landmark.x;
+                        const dy = worldY - landmark.y;
+                        const distance = Math.sqrt(dx*dx + dy*dy);
+                        
+                        if (distance < 20) {
+                            this.showLandmarkInfo(landmark);
+                        }
+                    });
+                });
+                
+                this.draw();
+            },
+            
+            resize() {
+                this.canvas.width = this.canvas.parentElement.offsetWidth;
+                this.canvas.height = this.canvas.parentElement.offsetHeight;
+                this.draw();
+            },
+            
+            draw() {
+                const ctx = this.ctx;
+                const w = this.canvas.width;
+                const h = this.canvas.height;
+                
+                // 清屏
+                ctx.fillStyle = '#050b14';
+                ctx.fillRect(0, 0, w, h);
+                
+                ctx.save();
+                ctx.translate(w/2 + this.offsetX, h/2 + this.offsetY);
+                ctx.scale(this.scale, this.scale);
+                ctx.translate(-w/2, -h/2);
+                
+                // 绘制网格
+                ctx.strokeStyle = 'rgba(0, 242, 254, 0.1)';
+                ctx.lineWidth = 1;
+                const gridSize = 40;
+                
+                for (let x = -1000; x < 2000; x += gridSize) {
+                    ctx.beginPath();
+                    ctx.moveTo(x, -1000);
+                    ctx.lineTo(x, 2000);
+                    ctx.stroke();
+                }
+                
+                for (let y = -1000; y < 2000; y += gridSize) {
+                    ctx.beginPath();
+                    ctx.moveTo(-1000, y);
+                    ctx.lineTo(2000, y);
+                    ctx.stroke();
+                }
+                
+                // 绘制地标
+                if (this.showPOI) {
+                    this.landmarks.forEach(landmark => {
+                        const pulse = Math.sin(Date.now()/300) * 5;
+                        
+                        // 根据类型设置颜色
+                        let color, glowColor;
+                        if (landmark.type === 'tower') {
+                            color = '#00f2fe';
+                            glowColor = 'rgba(0, 242, 254, 0.2)';
+                        } else if (landmark.type === 'fun') {
+                            color = '#0bfdfd';
+                            glowColor = 'rgba(11, 253, 253, 0.2)';
+                        } else if (landmark.type === 'service') {
+                            color = '#bd00ff';
+                            glowColor = 'rgba(189, 0, 255, 0.2)';
+                        } else {
+                            color = '#ff0080';
+                            glowColor = 'rgba(255, 0, 128, 0.2)';
+                        }
+                        
+                        // 绘制光晕
+                        ctx.fillStyle = glowColor;
+                        ctx.beginPath();
+                        ctx.arc(landmark.x, landmark.y, 20 + pulse, 0, Math.PI * 2);
+                        ctx.fill();
+                        
+                        // 绘制中心点
+                        ctx.fillStyle = color;
+                        ctx.beginPath();
+                        ctx.arc(landmark.x, landmark.y, 5, 0, Math.PI * 2);
+                        ctx.fill();
+                        
+                        // 绘制文字
+                        ctx.fillStyle = 'white';
+                        ctx.font = '12px "Orbitron"';
+                        ctx.fillText(landmark.name, landmark.x + 10, landmark.y - 10);
+                    });
+                }
+                
+                ctx.restore();
+            },
+            
+            resetView() {
+                this.scale = 1;
+                this.offsetX = 0;
+                this.offsetY = 0;
+                this.draw();
+            },
+            
+            toggleHeatmap() {
+                alert("热力图功能已激活 [模拟]");
+            },
+            
+            zoomIn() {
+                this.scale = Math.min(3, this.scale * 1.2);
+                this.draw();
+            },
+            
+            zoomOut() {
+                this.scale = Math.max(0.5, this.scale / 1.2);
+                this.draw();
+            },
+            
+            togglePOI() {
+                this.showPOI = !this.showPOI;
+                this.draw();
+            },
+            
+            search() {
+                const input = document.getElementById('map-search-input');
+                const searchTerm = input.value.toLowerCase();
+                
+                if (!searchTerm) return;
+                
+                const foundLandmark = this.landmarks.find(landmark => 
+                    landmark.name.toLowerCase().includes(searchTerm)
+                );
+                
+                if (foundLandmark) {
+                    this.showLandmarkInfo(foundLandmark);
+                    // 这里可以添加定位到该地标的功能
+                } else {
+                    alert("未找到相关地点");
+                }
+            },
+            
+            showLandmarkInfo(landmark) {
+                // 在实际应用中，这里可以显示一个模态框或信息面板
+                alert(`${landmark.name}\n\n${landmark.desc}`);
+            }
+        };
+
+        // --- 5. 时光AR引擎 ---
+        const TimeAR = {
+            viewport: document.getElementById('ar-viewport'),
+            overlay: document.getElementById('ar-overlay'),
+            infoPanel: document.getElementById('ar-info'),
+            hotspots: document.getElementById('ar-hotspots'),
+            slider: document.getElementById('time-slider'),
+            isActive: false,
+            currentYear: 2025,
+            
+            init() {
+                this.slider.addEventListener('input', (e) => {
+                    this.updateYear(e.target.value);
+                });
+                
+                this.resize();
+                window.addEventListener('resize', () => this.resize());
+            },
+            
+            startExperience() {
+                this.isActive = true;
+                this.overlay.style.display = 'none';
+                this.infoPanel.style.display = 'block';
+                this.updateYear(2025);
+                this.createHotspots();
+            },
+            
+            showInstructions() {
+                alert("使用说明：\n1. 拖动时间轴选择不同年份\n2. 点击屏幕上的标记点查看详细信息\n3. 使用鼠标滚轮缩放视图");
+            },
+            
+            updateYear(year) {
+                this.currentYear = parseInt(year);
+                // 根据年份更新AR视图
+                const yearData = this.getYearData(year);
+                
+                // 更新背景
+                this.viewport.style.backgroundImage = `url(${yearData.background})`;
+                
+                // 更新信息面板
+                document.getElementById('ar-title').textContent = yearData.title;
+                document.getElementById('ar-description').textContent = yearData.description;
+                
+                // 添加年份特效
+                if (year < 2005) {
+                    this.viewport.style.filter = 'sepia(0.5) grayscale(0.3)';
+                } else if (year < 2015) {
+                    this.viewport.style.filter = 'sepia(0.2)';
+                } else {
+                    this.viewport.style.filter = 'none';
+                }
+                
+                // 更新热点
+                this.updateHotspots();
+            },
+            
+            getYearData(year) {
+                // 模拟不同年份的数据
+                const data = {
+                    1999: {
+                        background: "https://bkimg.cdn.bcebos.com/pic/b219ebc4b74543a9822601b1094f9d82b9014a90be0c?x-bce-process=image/format,f_auto/watermark,image_d2F0ZXIvYmFpa2UyNzI,g_7,xp_5,yp_5,P_20/resize,m_lfit,limit_1,h_1080",
+                        title: "第一届冰雪大世界",
+                        description: "哈尔滨冰雪大世界的开端，开启了冰雪旅游的新篇章。用冰量1万立方米，接待游客30万人次。"
+                    },
+                    2005: {
+                        background: "https://ts3.tc.mm.bing.net/th/id/OIP-C.b6v6guoMAHC1STCT7HLg1QHaEK?rs=1&pid=ImgDetMain&o=7&rm=3",
+                        title: "冰雪艺术发展期",
+                        description: "冰雪雕刻技术日益精湛，吸引了更多国内外游客。园区面积扩大至20万平方米。"
+                    },
+                    2010: {
+                        background: "https://res.klook.com/images/fl_lossy.progressive,q_65/c_fill,w_1200,h_630/w_80,x_15,y_15,g_south_west,l_Klook_water_br_trans_yhcmh3/activities/iazjwe3emhrztqmfmjdc/%E5%93%88%E5%B0%94%E6%BB%A8%E5%86%B0%E9%9B%AA%E5%A4%A7%E4%B8%96%E7%95%8C%E9%97%A8%E7%A5%A8.jpg",
+                        title: "冰雪文化成熟期",
+                        description: "冰雪大世界成为哈尔滨冬季旅游的标志性景点。首次引入LED灯光技术。"
+                    },
+                    2015: {
+                        background: "https://p0.itc.cn/images01/20230105/395a5adb94cb4c4abfd52e692361ed8e.png",
+                        title: "科技与冰雪融合",
+                        description: "引入灯光秀和数字技术，提升游客体验。园区面积达60万平方米。"
+                    },
+                    2020: {
+                        background: "https://ts3.tc.mm.bing.net/th/id/OIP-C.V3giB-yS5orDBu_qYqV7dgHaEK?rs=1&pid=ImgDetMain&o=7&rm=3",
+                        title: "冰雪之冠建成",
+                        description: "建成43米高的冰雪之冠主塔，成为园区新地标。用冰量达18万立方米。"
+                    },
+                    2025: {
+                        background: "https://picx.zhimg.com/v2-0a5c37087947e3847b99a96977f8cf57_r.jpg",
+                        title: "未来冰雪体验",
+                        description: "融合AR/VR技术，打造沉浸式冰雪体验。园区引入智能导览系统。"
+                    }
+                };
+                
+                // 找到最接近的年份
+                const years = Object.keys(data).map(Number);
+                const closestYear = years.reduce((prev, curr) => {
+                    return Math.abs(curr - year) < Math.abs(prev - year) ? curr : prev;
+                });
+                
+                return data[closestYear];
+            },
+            
+            createHotspots() {
+                // 创建交互热点
+                const hotspotsData = [
+                    {x: '30%', y: '40%', icon: 'fa-cube', title: '冰雪之冠', description: '园区最高建筑，高43米'},
+                    {x: '60%', y: '30%', icon: 'fa-slide', title: '超级大滑梯', description: '全长521米，世界最长冰滑梯'},
+                    {x: '70%', y: '60%', icon: 'fa-utensils', title: '美食广场', description: '提供各种热饮和小吃'},
+                    {x: '40%', y: '70%', icon: 'fa-music', title: '冰雪演艺', description: '每日多场冰雪主题表演'}
+                ];
+                
+                hotspotsData.forEach(hotspot => {
+                    const hotspotEl = document.createElement('div');
+                    hotspotEl.className = 'ar-hotspot';
+                    hotspotEl.style.left = hotspot.x;
+                    hotspotEl.style.top = hotspot.y;
+                    hotspotEl.innerHTML = `<i class="fas ${hotspot.icon}"></i>`;
+                    
+                    const infoEl = document.createElement('div');
+                    infoEl.className = 'ar-hotspot-info';
+                    infoEl.innerHTML = `<h4>${hotspot.title}</h4><p>${hotspot.description}</p>`;
+                    
+                    hotspotEl.appendChild(infoEl);
+                    
+                    hotspotEl.addEventListener('click', () => {
+                        // 显示热点信息
+                        document.getElementById('ar-title').textContent = hotspot.title;
+                        document.getElementById('ar-description').textContent = hotspot.description;
+                        
+                        // 隐藏其他热点信息
+                        document.querySelectorAll('.ar-hotspot-info').forEach(info => {
+                            info.style.display = 'none';
+                        });
+                        
+                        // 显示当前热点信息
+                        infoEl.style.display = 'block';
+                    });
+                    
+                    this.hotspots.appendChild(hotspotEl);
+                });
+            },
+            
+            updateHotspots() {
+                // 根据年份更新热点显示
+                const hotspots = document.querySelectorAll('.ar-hotspot');
+                
+                if (this.currentYear < 2010) {
+                    // 早期年份只显示部分热点
+                    hotspots.forEach((hotspot, index) => {
+                        hotspot.style.display = index < 2 ? 'flex' : 'none';
+                    });
+                } else if (this.currentYear < 2020) {
+                    // 中期年份显示更多热点
+                    hotspots.forEach((hotspot, index) => {
+                        hotspot.style.display = index < 3 ? 'flex' : 'none';
+                    });
+                } else {
+                    // 近期年份显示所有热点
+                    hotspots.forEach(hotspot => {
+                        hotspot.style.display = 'flex';
+                    });
+                }
+            },
+            
+            resize() {
+                // 调整AR视图大小
+                if (this.viewport) {
+                    this.viewport.style.backgroundSize = 'cover';
+                }
+            }
+        };
+
+        // --- 6. 冰雪记忆引擎 ---
+        const Gallery = {
+            container: document.getElementById('gallery-container'),
+            currentFilter: 'all',
+            images: [
+                { t: "冰雪之冠", u: "https://x0.ifengimg.com/ucms/2024_44/BF6D3588A350A3CF4BFCDD1B2F2E077291D8BC05_size47_w1080_h596.jpg", category: "architecture" },
+                { t: "冰塔细节", u: "https://images.unsplash.com/photo-1548266652-99cf27701ced?w=400", category: "sculpture" },
+                { t: "夜景俯瞰", u: "https://ts1.tc.mm.bing.net/th/id/R-C.b6a4e950359efd545fb4319f0d9cf562?rik=8WQHzy0LmvbWRw&riu=http%3a%2f%2fn.sinaimg.cn%2fsinacn10106%2f160%2fw1115h645%2f20190813%2f7d05-icapxph8166829.jpg&ehk=CHeJxHzjn2reACdseonB45VHYx9NijQ3YxN5QM5ZlXQ%3d&risl=&pid=ImgRaw&r=0", category: "night" },
+                { t: "松花江采冰", u: "https://news.shm.com.cn/files/2023-12/17/5370874_4bb0d026-b16a-41d4-b3ea-5d0f3fe99bb6.JPG", category: "activity" },
+                { t: "雪雕艺术", u: "https://preview.qiantucdn.com/58pic/zK/cC/JA/P7/fyk8bepn2g6lt0mi4w5or3jsuax9zq7v_PIC2018.png!w1024_new_0_1", category: "sculpture" },
+                { t: "璀璨烟花", u: "https://ts1.tc.mm.bing.net/th/id/R-C.7a2d57f9bbb3cce64caa53cc1e47aae8?rik=MbFImyh1XlQqeg&riu=http%3a%2f%2fstaticres.hljnews.cn%2fhljrb%2f20221215%2fhljrb_2_202009aeefa939-8495-45d5-9e2d-01cc4fc2c1f1.jpg&ehk=C%2fRhAzNfjvjOWWIgO4nJmyfC3tIJdGzcbvwkAhdk6tI%3d&risl=&pid=ImgRaw&r=0", category: "night" },
+                { t: "冰滑梯", u: "https://img.tukuppt.com/photo-big/21/45/37/5265a5257f035f74748.jpg", category: "activity" },
+                { t: "冰雪长廊", u: "https://x0.ifengimg.com/ucms/2024_44/BF6D3588A350A3CF4BFCDD1B2F2E077291D8BC05_size47_w1080_h596.jpg", category: "architecture" },
+                { t: "冰雕城堡", u: "https://img95.699pic.com/photo/50118/2484.jpg_wh860.jpg", category: "architecture" },
+                { t: "冰雪迷宫", u: "https://ts1.tc.mm.bing.net/th/id/R-C.e337fa8358a11fd2fe413007bba749cc?rik=NLy1l9qkU7%2fAXw&riu=http%3a%2f%2fepaper.oss-cn-hangzhou.aliyuncs.com%2fhmrb%2f2022-01-20%2fde0cc163ece8029590318d096f9c3b26.jpg&ehk=Dwt4aAzBS6Y1UVAnLpcxEqFgadY9kMVB9%2fZj%2fp9a%2foc%3d&risl=&pid=ImgRaw&r=0", category: "activity" },
+                { t: "冰灯节", u: "https://ts1.tc.mm.bing.net/th/id/OIP-C.S8obPYiNJy0W5ifYzG2zpgHaFj?rs=1&pid=ImgDetMain&o=7&rm=3", category: "night" },
+                { t: "冰雪演艺", u: "https://ts1.tc.mm.bing.net/th/id/OIP-C.SqyqYHrwj7y2dDp82KZNRwHaEn?rs=1&pid=ImgDetMain&o=7&rm=3", category: "activity" }
+            ],
+            
+            init() {
+                this.render();
+            },
+            
+            render() {
+                this.container.innerHTML = '';
+                
+                const filteredImages = this.currentFilter === 'all' 
+                    ? this.images 
+                    : this.images.filter(img => img.category === this.currentFilter);
+                
+                filteredImages.forEach(img => {
+                    this.container.innerHTML += `
+                        <div class="gallery-item">
+                            <img src="${img.u}" alt="${img.t}">
+                            <div class="gallery-overlay">${img.t}</div>
+                        </div>
+                    `;
+                });
+            },
+            
+            filter(category) {
+                this.currentFilter = category;
+                
+                // 更新按钮状态
+                document.querySelectorAll('.gallery-filter').forEach(btn => {
+                    btn.classList.remove('active');
+                });
+                event.target.classList.add('active');
+                
+                this.render();
+            },
+            
+            slideshow() {
+                alert("幻灯片播放功能已启动 [模拟]");
+                // 在实际应用中，这里可以实现全屏幻灯片播放
+            },
+            
+            downloadAll() {
+                alert("开始下载所有图片 [模拟]");
+                // 在实际应用中，这里可以实现批量下载功能
+            }
+        };
+
+        window.onload = () => App.init();
+    </script>
+</body>
+</html>
